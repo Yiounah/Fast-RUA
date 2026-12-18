@@ -344,6 +344,8 @@ class Episode:
         number = self.cells
         session = self.session
         before = session.step
+        if getattr(session, "replay", False):
+            session.replay_cell = number
         result = self.kernel.run(code)
         for c in result.calls:
             self.robot_calls[c["name"]] = self.robot_calls.get(c["name"], 0) + 1

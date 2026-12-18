@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from ..armhost import ARM_CALLS, ArmHost, camera_checker, describe  # noqa: F401  (describe: for the session)
 from . import protocol as P
+from .tool_capture import record_tool
 
 PUBLIC = ARM_CALLS
 CAMS = tuple(P.CAMERAS)
@@ -35,3 +36,15 @@ class LiberoHost(ArmHost):
         if opened.get("facts", {}).get("embodiment") == "droid":
             self.finger_stroke_m = .085
         super().__init__(session, opened, **kwargs)
+
+    def dispatch(self, name: str, args: tuple, kwargs: dict):
+        if not getattr(self.session, "replay", False) or self.session.over:
+            return super().dispatch(name, args, kwargs)
+        before, start = self.session.step, self.proprio
+        try:
+            out = super().dispatch(name, args, kwargs)
+        except Exception as exc:
+            record_tool(self, before, start, name, args, kwargs, error=exc)
+            raise
+        record_tool(self, before, start, name, args, kwargs, out)
+        return out

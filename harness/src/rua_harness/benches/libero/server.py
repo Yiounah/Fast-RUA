@@ -55,6 +55,26 @@ class Server(ArmServer):
     def home_goal(self) -> np.ndarray:
         return self.start_tcp.copy()
 
+    def op_replay(self, start: bool = False, stop: bool = False) -> dict:
+        """Opt into per-step capture or drain the next batch from the current motion."""
+        from .capture import FrameBuffer
+
+        if stop:
+            self.sim.replay = None
+            return {}
+        if start:
+            self.sim.replay = FrameBuffer()
+            self.sim.replay.capture(self.sim)
+        if self.sim.replay is None:
+            raise RuntimeError("replay capture has not started")
+        return self.sim.replay.take()
+
+    def op_close(self) -> dict:
+        # A disconnected client can leave undrained frames on a warm server.
+        if self.sim is not None:
+            self.sim.replay = None
+        return super().op_close()
+
 
 if __name__ == "__main__":
     serve_main(sys.argv[1:], Server())

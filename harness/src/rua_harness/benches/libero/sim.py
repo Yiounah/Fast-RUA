@@ -105,6 +105,7 @@ class LiberoSim:
             raise ValueError("Camera view randomization requires a calibrated camera config")
         self.calibrated_cameras = None
         self.env = make(self.bddl, self.horizon, self.size, embodiment=self.embodiment, render=self.calibration is None)
+        self.replay = None
         self.steps = 0
         self.success = False
         self.drawn = False  # a picture rendered since the episode began
@@ -120,6 +121,7 @@ class LiberoSim:
     def reset(self, seed: int) -> dict:
         from robosuite.utils.errors import RandomizationError
 
+        self.replay = None  # A warm server may reuse this simulator for an unrelated episode.
         if self.calibrated_cameras is not None:
             self.calibrated_cameras.close()
             self.calibrated_cameras = None
@@ -207,17 +209,22 @@ class LiberoSim:
     def over(self) -> bool:
         return self.success or self.steps >= self.horizon
 
-    @_timed("physics_s")
     def step(self, action: np.ndarray) -> bool:
         """One control step (20 Hz) with LIBERO's 7-dim action; then the task's success check.
         Returns False once the episode is over."""
         if self.over:
             return False
+        self._advance(action)
+        if self.replay is not None:
+            self.replay.capture(self)  # Include the final step even when it just reached the goal.
+        return not self.over
+
+    @_timed("physics_s")
+    def _advance(self, action: np.ndarray) -> None:
         self.env.step(np.asarray(action, dtype=np.float64))
         self.steps += 1
         if bool(self.env.check_success()):
             self.success = True
-        return not self.over
 
     def status(self) -> dict:
         return {"step": self.steps, "horizon": self.horizon, "success": self.success, "over": self.over,

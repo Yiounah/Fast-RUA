@@ -1,0 +1,4 @@
+# 该toml文件用于配置Python 包下载源（镜像源）：中科大镜像源
+[[index]]
+url = "https://mirrors.ustc.edu.cn/pypi/simple"
+default = true

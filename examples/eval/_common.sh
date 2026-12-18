@@ -158,8 +158,8 @@ start_eval_backend_if_needed() {
   local spec_method=${SPEC_METHOD:-dflash}
   local draft_model=${DRAFT_MODEL:-}
   local num_spec=${NUM_SPECULATIVE_TOKENS:-}
-  local temperature=${TEMPERATURE:-1.0}
-  local top_p=${TOP_P:-0.95}
+  local temperature=${TEMPERATURE:-1.0} # 控制概率分布的集中程度，数值越高，随机性通常越强。
+  local top_p=${TOP_P:-0.95} # 控制候选范围，选择累计概率达到指定阈值的最小候选集合，再从中随机采样。
   local py_bin=${PYTHON_BIN:-${PYTHON:-python3}}
   local log_dir=${SERVER_LOG_DIR:-${OUT_DIR:-$ROOT/runs/eval_server}/server_logs}
   mkdir -p "$log_dir"

@@ -8,6 +8,7 @@ usual files; ``states.jsonl`` has one line per control step.
 
 from __future__ import annotations
 
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +45,7 @@ class LiberoSession(ArmSession):
         self.profile = profile
         self.camera_options = {k: v for k, v in dict(camera_config=camera_config, camera_view=camera_view,
                                                     camera_seed=camera_seed).items() if v is not None}
+        self._capture_failed = False
 
     def open_args(self) -> dict[str, Any]:
         args = {"task": self.task, "seed": self.seed}
@@ -53,6 +55,29 @@ class LiberoSession(ArmSession):
             args["profile"] = self.profile
         args.update(self.camera_options)
         return args
+
+    def call(self, op: str, **args: Any) -> dict:
+        if not getattr(self, "replay", False) or self.rec is None or self._capture_failed:
+            return super().call(op, **args)
+        before = self.step
+        reply = None
+        try:
+            reply = super().call(op, **args)
+            return reply
+        finally:
+            # A failed motion can still advance physics. Drain before shutdown.
+            if (op == "open" and reply is not None) or self.step != before:
+                from .capture import save_frames
+
+                try:
+                    save_frames(self.server, Path(self.rec.dir) / "replay", start=op == "open",
+                                t0=getattr(self.rec, "t0", None))
+                except Exception as exc:  # noqa: BLE001 - let the assessment continue
+                    self._capture_failed = True
+                    with suppress(Exception):
+                        self.server.call("replay", stop=True)
+                    with suppress(OSError):  # the same disk may also hold the event log
+                        self.rec.event({"kind": "replay_capture_failed", "error": str(exc)})
 
     def geometry_prompt(self) -> str:
         from .geometry import geometry_prompt

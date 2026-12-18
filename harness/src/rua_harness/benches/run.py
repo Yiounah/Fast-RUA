@@ -164,6 +164,8 @@ def main(argv: list[str] | None = None) -> int:
                            layout_file=args.layout_file, profile=args.profile, camera_layout=args.camera_layout,
                            wrist_rotate_180=args.wrist_rotate_180)
     session.sim_socket = args.sim_socket or None
+    session.replay = args.bench == "libero" and os.environ.get(
+        "RUA_HARNESS_REPLAY", "1").lower() not in ("0", "false", "no", "off")
     episode = Episode(session, settings, Path(args.out))
     episode.run()
     result = episode.rec.dir / "result.json"
@@ -172,6 +174,16 @@ def main(argv: list[str] | None = None) -> int:
         data = json.loads(result.read_text())
         summary.update({k: data.get(k) for k in ("task", "seed", "success", "step", "step_limit", "end", "turns",
                                                  "errors")})
+    if session.replay and result.exists():
+        # Only encode after the simulator closes and the verdict and timing have been saved.
+        try:
+            from .libero.replay import render
+
+            summary["replay"] = str(render(episode.rec.dir, sam_url=settings.sam3_url))
+        except Exception as exc:
+            # A video failure must never cause the runner to retry a completed episode.
+            summary["replay_error"] = str(exc)
+            print(f"[replay] {exc}", file=sys.stderr)
     print(json.dumps(summary, ensure_ascii=False))
     if args.bench == "robolab":
         return 0 if result.exists() and data.get("infrastructure_valid") and data.get("success") else 2
